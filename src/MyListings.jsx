@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { supabase } from './supabase';
+import ProductRating from './ProductRating';
+import useProductRatingSummary from './useProductRatingSummary';
 
 function MyListings({
   user,
@@ -15,6 +17,8 @@ function MyListings({
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [actionError, setActionError] = useState('');
+  const { summaries: ratingSummaries, loading: ratingsLoading, error: ratingsError } =
+    useProductRatingSummary(listings.map((product) => product.id));
 
   const isBusy = togglingId !== null || deletingId !== null;
 
@@ -177,6 +181,7 @@ function MyListings({
                   </div>
 
                   <h3>{product.name}</h3>
+                  <ProductRating summary={ratingSummaries[product.id]} loading={ratingsLoading} error={ratingsError} />
                   <p>
                     {product.description || 'No description provided yet.'}
                   </p>

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { validateProductFields } from './productUtils';
 import RentalPriceSuggestion from './RentalPriceSuggestion';
+import ProductImageInput from './ProductImageInput';
+import { uploadProductImage, validateProductImageFile } from './productImageStorage';
 
 function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
   const [name, setName] = useState(product.name || '');
@@ -15,8 +17,11 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
   );
   const [description, setDescription] = useState(product.description || '');
   const [imageUrl, setImageUrl] = useState(product.imageUrl || '');
+  const [imageFile, setImageFile] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
+  const existingImageUrl = product.imageUrl || '';
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -32,7 +37,7 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (isSubmitting) {
+    if (submissionInProgress.current) {
       return;
     }
 
@@ -46,7 +51,7 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
       category,
       pricePerDay,
       description,
-      imageUrl,
+      imageUrl: imageUrl.trim() || (!imageFile ? existingImageUrl : ''),
     });
 
     if (validationResult.error) {
@@ -54,13 +59,32 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
       return;
     }
 
+    const imageFileError = imageFile ? validateProductImageFile(imageFile) : '';
+    if (imageFileError) {
+      setErrorMessage(imageFileError);
+      return;
+    }
+
     setErrorMessage('');
+    submissionInProgress.current = true;
     setIsSubmitting(true);
+    let imageWasUploaded = false;
 
     try {
+      let submittedImageUrl = validationResult.data.image_url;
+      if (imageFile) {
+        const uploadResult = await uploadProductImage(imageFile, user.id);
+        if (uploadResult.error || !uploadResult.publicUrl) {
+          setErrorMessage(uploadResult.error || 'The image URL could not be prepared.');
+          return;
+        }
+        submittedImageUrl = uploadResult.publicUrl;
+        imageWasUploaded = uploadResult.uploaded;
+      }
+
       const { data: updatedProduct, error } = await supabase
         .from('products')
-        .update(validationResult.data)
+        .update({ ...validationResult.data, image_url: submittedImageUrl })
         .eq('id', product.id)
         .eq('owner_id', user.id)
         .select()
@@ -68,14 +92,22 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
 
       if (error || !updatedProduct) {
         setErrorMessage(
-          error?.message ||
-            'Unable to update this listing. Please refresh and try again.'
+          imageWasUploaded
+            ? 'The image uploaded, but the listing could not be updated. The uploaded image was left in Storage; retrying may upload another copy.'
+            : error?.message || 'Unable to update this listing. Please refresh and try again.'
         );
         return;
       }
 
       onProductUpdated?.(updatedProduct);
+    } catch {
+      setErrorMessage(
+        imageWasUploaded
+          ? 'The image uploaded, but the listing could not be updated. The uploaded image was left in Storage; retrying may upload another copy.'
+          : 'Unable to update this listing. Please refresh and try again.'
+      );
     } finally {
+      submissionInProgress.current = false;
       setIsSubmitting(false);
     }
   }
@@ -161,13 +193,14 @@ function EditProduct({ user, product, categories, onClose, onProductUpdated }) {
           onApply={setPricePerDay}
         />
 
-        <label htmlFor="edit-product-image-url">Image URL (optional)</label>
-        <input
-          id="edit-product-image-url"
-          type="url"
-          placeholder="https://example.com/item-photo.jpg"
-          value={imageUrl}
-          onChange={(event) => setImageUrl(event.target.value)}
+        <ProductImageInput
+          idPrefix="edit-product"
+          imageUrl={imageUrl}
+          onImageUrlChange={setImageUrl}
+          imageFile={imageFile}
+          onImageFileChange={setImageFile}
+          existingImageUrl={existingImageUrl}
+          disabled={isSubmitting}
         />
 
         <button

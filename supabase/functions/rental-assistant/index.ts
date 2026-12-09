@@ -1,12 +1,12 @@
-// @ts-ignore Deno resolves npm: specifiers at runtime; plain TypeScript does not.
+// @ts-ignore Deno resolves npm: imports; some TypeScript setups do not recognize this specifier.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const denoRuntime = (globalThis as unknown as {
-  Deno: {
-    env: { get(name: string): string | undefined };
-    serve(handler: (request: Request) => Response | Promise<Response>): void;
+declare const Deno: {
+  env: {
+    get(name: string): string | undefined;
   };
-}).Deno;
+  serve(handler: (request: Request) => Response | Promise<Response>): void;
+};
 
 const MAX_REQUEST_BYTES = 12_288;
 const MAX_QUESTION_LENGTH = 1_200;

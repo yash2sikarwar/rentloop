@@ -5,6 +5,8 @@ import Auth from './auth';
 import DashboardSelection from './DashboardSelection';
 import RenterDashboard from './RenterDashboard';
 import OwnerDashboard from './OwnerDashboard';
+import UserProfile from './UserProfile';
+import Notifications from './Notifications';
 
 const categoryVisuals = {
   Cameras: { icon: '📷', style: 'camera' },
@@ -109,6 +111,7 @@ const [editingProduct, setEditingProduct] = useState(null);
 const [addProductMessage, setAddProductMessage] = useState('');
 const [user, setUser] = useState(null);
 const [selectedDashboard, setSelectedDashboard] = useState(null);
+const [showUserProfile, setShowUserProfile] = useState(false);
 const [startDate, setStartDate] = useState(getTodayString());
 const [endDate, setEndDate] = useState(addDays(getTodayString(), 1));
 const [bookingConfirmed, setBookingConfirmed] = useState(false);
@@ -154,6 +157,7 @@ useEffect(() => {
       setShowAuth(false);
     } else {
       setSelectedDashboard(null);
+      setShowUserProfile(false);
       setShowAddProduct(false);
       setEditingProduct(null);
     }
@@ -409,11 +413,18 @@ async function handleRequestBooking() {
         <h1 className="logo">RentLoop<span>.</span></h1>
         <div className="nav-links">
           {user && selectedDashboard === 'renter' && <>
-            <a href="#home">Home</a><a href="#explore">Explore</a><a href="#products">Products</a><a href="#rental-assistant">Assistant</a><a href="#booking-history">My Bookings</a>
+            <a href="#home">Home</a><a href="#explore">Explore</a><a href="#products">Products</a><a href="#rental-assistant">Assistant</a><a href="#booking-history">My Bookings</a><a href="#profile" onClick={(event) => { event.preventDefault(); setShowUserProfile(true); }}>Profile</a>
           </>}
           {user && selectedDashboard === 'owner' && <>
-            <a href="#my-listings">My Listings</a><a href="#booking-requests">Incoming Requests</a>
+            <a href="#my-listings">My Listings</a><a href="#booking-requests">Incoming Requests</a><a href="#profile" onClick={(event) => { event.preventDefault(); setShowUserProfile(true); }}>Profile</a>
           </>}
+          {user && selectedDashboard && (
+            <Notifications
+              key={`${user.id}-${selectedDashboard}`}
+              userId={user.id}
+              dashboardKey={selectedDashboard}
+            />
+          )}
           {!user && <>
             <a href="#home">Home</a><a href="#explore">Explore</a><a href="#products">Products</a><a href="#how-it-works">How It Works</a>
           </>}
@@ -478,6 +489,9 @@ async function handleRequestBooking() {
           onRetryRequests={() => setReloadBookingRequestsCount((count) => count + 1)}
           onRequestUpdated={handleBookingRequestUpdated}
         />
+      )}
+      {user && showUserProfile && (
+        <UserProfile key={user.id} user={user} onClose={() => setShowUserProfile(false)} />
       )}
     </div>
   );

@@ -1,4 +1,10 @@
+import { useEffect, useState } from 'react';
 import RentalAssistant from './RentalAssistant';
+import ProductRating from './ProductRating';
+import ProductReviews from './ProductReviews';
+import ReviewForm from './ReviewForm';
+import useProductRatingSummary from './useProductRatingSummary';
+import { supabase } from './supabase';
 
 function RenterDashboard({
   user,
@@ -35,6 +41,58 @@ function RenterDashboard({
   onCancelBooking,
   showBookingHistory,
 }) {
+  const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
+  const [submittedReviewBookingIds, setSubmittedReviewBookingIds] = useState([]);
+  const [reviewedBookingsLoading, setReviewedBookingsLoading] = useState(false);
+  const [reviewedBookingsError, setReviewedBookingsError] = useState('');
+  const [ratingRefreshKey, setRatingRefreshKey] = useState(0);
+  const completedBookingIds = bookings
+    .filter((booking) => booking.status === 'Completed' && booking.productId)
+    .map((booking) => booking.id);
+  const completedBookingIdsKey = completedBookingIds.join(',');
+  const ratingProductIds = [
+    ...products.map((product) => product.id),
+    selectedProduct?.id,
+  ].filter(Boolean);
+  const { summaries: ratingSummaries, loading: ratingsLoading, error: ratingsError } =
+    useProductRatingSummary(ratingProductIds, ratingRefreshKey);
+
+  useEffect(() => {
+    let isActive = true;
+    const bookingIds = completedBookingIdsKey ? completedBookingIdsKey.split(',') : [];
+    if (!user?.id || bookingIds.length === 0) {
+      return () => { isActive = false; };
+    }
+
+    async function loadReviewedBookingIds() {
+      setReviewedBookingsLoading(true);
+      setReviewedBookingsError('');
+      const { data, error: queryError } = await supabase
+        .from('product_reviews')
+        .select('booking_id')
+        .eq('reviewer_id', user.id)
+        .in('booking_id', bookingIds);
+
+      if (!isActive) return;
+      if (queryError) {
+        setReviewedBookingIds([]);
+        setReviewedBookingsError('Review status could not be checked. Please refresh and try again.');
+      } else {
+        setReviewedBookingIds((data || []).map((item) => item.booking_id));
+      }
+      setReviewedBookingsLoading(false);
+    }
+
+    loadReviewedBookingIds();
+    return () => { isActive = false; };
+  }, [user?.id, completedBookingIdsKey]);
+
+  function handleReviewSubmitted(bookingId) {
+    setReviewedBookingIds((current) => [...new Set([...current, bookingId])]);
+    setSubmittedReviewBookingIds((current) => [...new Set([...current, bookingId])]);
+    setRatingRefreshKey((current) => current + 1);
+  }
+
   const availableProducts = products.filter((product) =>
     product.availabilityStatus === 'available'
   );
@@ -186,6 +244,7 @@ function RenterDashboard({
                   <div className="product-info">
                     <span className="product-category">{product.category}</span>
                     <h3>{product.name}</h3>
+                    <ProductRating summary={ratingSummaries[product.id]} loading={ratingsLoading} error={ratingsError} />
                     <p>{product.description}</p>
                     <div className="product-bottom">
                       <span className="price">₹{product.price} <small>/ day</small></span>
@@ -246,6 +305,7 @@ function RenterDashboard({
                     <div className="product-info">
                       <span className="product-category">{product.category}</span>
                       <h3>{product.name}</h3>
+                      <ProductRating summary={ratingSummaries[product.id]} loading={ratingsLoading} error={ratingsError} />
                       <p>{product.description}</p>
                       <p className="recommendation-explanation">{explanation}</p>
                       <div className="product-bottom">
@@ -275,8 +335,10 @@ function RenterDashboard({
             <div className="detail-info">
               <span className="product-category">{selectedProduct.category}</span>
               <h2>{selectedProduct.name}</h2>
+              <ProductRating summary={ratingSummaries[selectedProduct.id]} loading={ratingsLoading} error={ratingsError} />
               <p>{selectedProduct.description}</p>
               <div className="detail-price">₹{selectedProduct.price}<span> / day</span></div>
+              <ProductReviews productId={selectedProduct.id} refreshKey={ratingRefreshKey} />
               <hr />
               <h3>Book your rental</h3>
               <label htmlFor="start-date">Rental start date</label>
@@ -347,6 +409,22 @@ function RenterDashboard({
                         </button>
                       )}
                     </div>
+                    {bookingStatus === 'Completed' && booking.productId && (
+                      reviewedBookingsError ? (
+                        <p className="review-form-error" role="alert">{reviewedBookingsError}</p>
+                      ) : reviewedBookingsLoading ? (
+                        <p className="review-form-note" role="status">Checking whether you have reviewed this booking…</p>
+                      ) : submittedReviewBookingIds.includes(booking.id) ? (
+                        <p className="review-form-success" role="status">Thanks for sharing your review!</p>
+                      ) : !reviewedBookingIds.includes(booking.id) && (
+                        <ReviewForm
+                          bookingId={booking.id}
+                          productId={booking.productId}
+                          userId={user?.id}
+                          onSubmitted={handleReviewSubmitted}
+                        />
+                      )
+                    )}
                   </div>
                 );
               })}

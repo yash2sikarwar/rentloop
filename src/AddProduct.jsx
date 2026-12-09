@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { validateProductFields } from './productUtils';
 import RentalPriceSuggestion from './RentalPriceSuggestion';
+import ProductImageInput from './ProductImageInput';
+import { uploadProductImage, validateProductImageFile } from './productImageStorage';
 
 function AddProduct({ user, categories, onClose, onProductAdded }) {
   const [name, setName] = useState('');
@@ -9,8 +11,10 @@ function AddProduct({ user, categories, onClose, onProductAdded }) {
   const [pricePerDay, setPricePerDay] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [imageFile, setImageFile] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -26,7 +30,7 @@ function AddProduct({ user, categories, onClose, onProductAdded }) {
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (isSubmitting) {
+    if (submissionInProgress.current) {
       return;
     }
 
@@ -48,15 +52,35 @@ function AddProduct({ user, categories, onClose, onProductAdded }) {
       return;
     }
 
+    const imageFileError = imageFile ? validateProductImageFile(imageFile) : '';
+    if (imageFileError) {
+      setErrorMessage(imageFileError);
+      return;
+    }
+
     setErrorMessage('');
+    submissionInProgress.current = true;
     setIsSubmitting(true);
+    let imageWasUploaded = false;
 
     try {
+      let submittedImageUrl = validationResult.data.image_url;
+      if (imageFile) {
+        const uploadResult = await uploadProductImage(imageFile, user.id);
+        if (uploadResult.error || !uploadResult.publicUrl) {
+          setErrorMessage(uploadResult.error || 'The image URL could not be prepared.');
+          return;
+        }
+        submittedImageUrl = uploadResult.publicUrl;
+        imageWasUploaded = uploadResult.uploaded;
+      }
+
       const { data: insertedProduct, error } = await supabase
         .from('products')
         .insert({
           owner_id: user.id,
           ...validationResult.data,
+          image_url: submittedImageUrl,
           availability_status: 'available',
         })
         .select()
@@ -64,13 +88,22 @@ function AddProduct({ user, categories, onClose, onProductAdded }) {
 
       if (error || !insertedProduct) {
         setErrorMessage(
-          error?.message || 'Unable to add product right now. Please try again.'
+          imageWasUploaded
+            ? 'The image uploaded, but the product could not be saved. The uploaded image was left in Storage; retrying may upload another copy.'
+            : error?.message || 'Unable to add product right now. Please try again.'
         );
         return;
       }
 
       onProductAdded?.(insertedProduct);
+    } catch {
+      setErrorMessage(
+        imageWasUploaded
+          ? 'The image uploaded, but the product could not be saved. The uploaded image was left in Storage; retrying may upload another copy.'
+          : 'Unable to add product right now. Please try again.'
+      );
     } finally {
+      submissionInProgress.current = false;
       setIsSubmitting(false);
     }
   }
@@ -156,13 +189,13 @@ function AddProduct({ user, categories, onClose, onProductAdded }) {
           onApply={setPricePerDay}
         />
 
-        <label htmlFor="product-image-url">Image URL (optional)</label>
-        <input
-          id="product-image-url"
-          type="url"
-          placeholder="https://example.com/item-photo.jpg"
-          value={imageUrl}
-          onChange={(event) => setImageUrl(event.target.value)}
+        <ProductImageInput
+          idPrefix="product"
+          imageUrl={imageUrl}
+          onImageUrlChange={setImageUrl}
+          imageFile={imageFile}
+          onImageFileChange={setImageFile}
+          disabled={isSubmitting}
         />
 
         <button
