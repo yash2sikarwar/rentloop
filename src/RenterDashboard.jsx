@@ -5,6 +5,7 @@ import ProductReviews from './ProductReviews';
 import ReviewForm from './ReviewForm';
 import useProductRatingSummary from './useProductRatingSummary';
 import { supabase } from './supabase';
+import VirtualTryOnModal from './VirtualTryOnModal';
 
 function RenterDashboard({
   user,
@@ -46,6 +47,7 @@ function RenterDashboard({
   const [reviewedBookingsLoading, setReviewedBookingsLoading] = useState(false);
   const [reviewedBookingsError, setReviewedBookingsError] = useState('');
   const [ratingRefreshKey, setRatingRefreshKey] = useState(0);
+  const [isTryOnOpen, setIsTryOnOpen] = useState(false);
   const completedBookingIds = bookings
     .filter((booking) => booking.status === 'Completed' && booking.productId)
     .map((booking) => booking.id);
@@ -338,6 +340,11 @@ function RenterDashboard({
               <ProductRating summary={ratingSummaries[selectedProduct.id]} loading={ratingsLoading} error={ratingsError} />
               <p>{selectedProduct.description}</p>
               <div className="detail-price">₹{selectedProduct.price}<span> / day</span></div>
+              {selectedProduct.category === 'Fashion & Clothing' && (
+                <button type="button" className="try-on-trigger" onClick={() => setIsTryOnOpen(true)}>
+                  ✨ Try On
+                </button>
+              )}
               <ProductReviews productId={selectedProduct.id} refreshKey={ratingRefreshKey} />
               <hr />
               <h3>Book your rental</h3>
@@ -374,6 +381,14 @@ function RenterDashboard({
             </div>
           </div>
         </section>
+      )}
+
+      {isTryOnOpen && selectedProduct?.category === 'Fashion & Clothing' && (
+        <VirtualTryOnModal
+          key={selectedProduct.id}
+          productName={selectedProduct.name}
+          onClose={() => setIsTryOnOpen(false)}
+        />
       )}
 
       {showBookingHistory && (

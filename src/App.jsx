@@ -13,6 +13,7 @@ const categoryVisuals = {
   Bikes: { icon: '🏍️', style: 'bike' },
   Electronics: { icon: '💻', style: 'laptop' },
   Tools: { icon: '🛠️', style: 'tools' },
+  'Fashion & Clothing': { icon: '👗', style: 'fashion' },
 };
 
 function formatProduct(product) {
@@ -55,6 +56,11 @@ const categories = [
     name: 'Tools',
     icon: '🛠️',
     description: 'Build something great',
+  },
+  {
+    name: 'Fashion & Clothing',
+    icon: '👗',
+    description: 'Wear something special',
   },
 ];
 
